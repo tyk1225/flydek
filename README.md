@@ -85,8 +85,8 @@ I fly Microsoft Flight Simulator and various flight sims on my PC, and pressing 
 - [x] STEP with every 3D model
 - [x] Screen arrives (in customs, 22 Nov)
 - [x] Firmware v1: USB game controller, WARN/CAUT lights and key labels on the screen (28 Dec)
-- [ ] Test every key and knob on the full board
-- [ ] PROFILE switching, MENU screen and keyboard shortcuts
+- [x] Test every key and knob on the full board
+- [x] PROFILE switching, MENU screen and keyboard shortcuts
 - [ ] 3D printed case
 - [ ] Lever Pack (subproject)
 
