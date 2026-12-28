@@ -1,4 +1,3 @@
-<img width="4032" height="3024" alt="IMG_3951" src="https://github.com/user-attachments/assets/11f831e2-f742-498b-9434-9d3dbd411581" /># FLYDEK
 
 **A desk control panel for PC flight simulators, with a screen that draws the labels for its keys.**
 
