@@ -1,4 +1,4 @@
-# FLYDEK
+<img width="4032" height="3024" alt="IMG_3951" src="https://github.com/user-attachments/assets/11f831e2-f742-498b-9434-9d3dbd411581" /># FLYDEK
 
 **A desk control panel for PC flight simulators, with a screen that draws the labels for its keys.**
 
@@ -37,8 +37,12 @@ The button numbers, counting from 1 (some tester pages count from 0):
 | Gear lever on J4 (Lever Pack, not built yet) | 29, 30, 31 |
 
 To rename the keys on the screen, edit `TOP_LABEL` and `BOTTOM_LABEL` in `firmware/firmware.c`.
+<img width="4032" height="3024" alt="IMG_3951" src="https://github.com/user-attachments/assets/0e469bf7-f789-4a4c-9d00-59441cf9b19e" />
 
 **Not in v1 yet:** switching profiles with PROFILE, a settings screen on MENU, and keyboard shortcuts. For now, PROFILE and MENU are normal controller buttons.
+## PCB KiCAD & Real life##
+<img width="1144" height="733" alt="Screenshot 2026-12-28 at 9 40 14 PM" src="https://github.com/user-attachments/assets/525239a5-6cea-4198-8d23-5233a36b4412" />
+<img width="445" height="266" alt="Screenshot 2026-12-28 at 9 41 43 PM" src="https://github.com/user-attachments/assets/fbfda1ae-0b43-4a7a-918e-4d3539052bb1" />
 
 ## How to build it
 
