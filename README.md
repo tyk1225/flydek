@@ -105,7 +105,7 @@ I used Claude (AI) in this project. This is who did what:
 - **Me:** the idea, the schematic, the parts layout, routing the board by hand, ordering, soldering, setting up the screen (`lcd_init`), putting the firmware together, flashing and testing it on the real board.
 - **Claude, firmware:** wrote the code for the knobs, the USB controller, the lights, the key debounce and the screen labels.
 - **Claude, board:** checked my design and made a few small edits (24 ground vias, 2 short trace pieces, one net name and the position of the knob footprint).
-- **Claude, other:** research, debugging, file management, help with the 3D render and parts of this README.
+- **Claude, other:** research, debugging, file management, explaining how to make the 3D render (the picture itself comes from my own CAD model) and parts of this README.
 
 The letter shapes in `font16x32.h` were made from the DejaVu Sans Mono Bold font.
 
