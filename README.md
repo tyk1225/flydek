@@ -5,26 +5,40 @@
 <img width="2400" height="1350" alt="FLYDEK_cover_main" src="https://github.com/user-attachments/assets/891a45a5-313e-4bcf-8dba-52b9d660ea76" />
 
 
-> Status: The PCB is designed, ordered and tested, the Pico is soldered, and firmware is next!
+> Status: FLYDEK v1 is alive! The screen shows its key labels, the lights work, and it plugs in as a USB game controller.
 
 ## What it is
 
-FLYDEK v1 is a control deck that sits on your desk next to the keyboard while you fly. A 4-inch screen sits behind a window cut into the circuit board, with 6 keys above it and 6 keys below it. The keys have no printed labels: the screen draws each key's label right next to it, so the same 12 keys can do different jobs in each sim or aircraft profile.
+FLYDEK v1 is a control deck that sits on your desk next to the keyboard while you fly. A 4-inch screen sits behind a window cut into the circuit board, with 6 keys above it and 6 keys below it. The keys have no printed labels: the screen draws each key's label right next to it, so a label can be changed in the code without touching the hardware. Switching between profiles with a button is planned.
 
 On the left are two dual knobs (an outer ring and an inner knob, both with a push), for things you turn a lot, like heading and altitude. MASTER WARN and MASTER CAUT buttons with red and orange lights sit in the top-left corner, like in a real cockpit, and PROFILE and MENU buttons are on the right. A plug on the side (J4) is ready for a Lever Pack add-on with a gear lever and a flaps lever.
 
-What makes it different: the labels change on the screen, and the plan is for FLYDEK to show up as a normal USB game controller and keyboard, so it needs no driver.
+What makes it different: the labels are drawn on the screen instead of printed on the keys, and FLYDEK shows up as a normal USB game controller, so it needs no driver.
 
 ## How to use it
 
-Firmware v1 is still being written, so this is how v1 is planned to work:
+1. **Plug it in:** connect the Pico 2's USB port to your computer. It shows up as a game controller called FLYDEK.
+2. **Press a key:** each key sends its own controller button. The screen shows a name for each of the 12 keys around it.
+3. **Turn the knobs:** each click of the outer ring or the inner knob sends a quick button press, with a different button for each direction. Pushing the knob is one more button.
+4. **MASTER WARN / MASTER CAUT:** each one sends a button, and its light turns on while you hold it.
+5. **Assign them in your sim:** open your sim's controller settings and choose what each button does.
 
-1. **Plug it in:** connect the Pico 2's USB port to your PC. FLYDEK shows up as a game controller and a keyboard.
-2. **Pick a profile:** press **PROFILE** to switch between Desktop, Microsoft Flight Simulator and Roblox. The screen redraws all 12 key labels.
-3. **Press a key:** each key sends the button or shortcut written next to it on the screen.
-4. **Turn the knobs:** the outer ring and the inner knob each send their own inputs (for example heading and altitude), and pushing the knob is a third input.
-5. **MENU:** opens settings on the screen (for example brightness).
-6. **MASTER WARN / MASTER CAUT:** buttons you can map to your sim's warning controls; their lights are controlled by the firmware.
+The button numbers, counting from 1 (some tester pages count from 0):
+
+| Control | Buttons |
+|---|---|
+| Top row, left to right | 6, 5, 4, 3, 2, 1 |
+| Bottom row, left to right | 14, 13, 12, 11, 10, 9 |
+| PROFILE, MENU | 7, 15 |
+| Knob 1 clicks: outer ring, inner knob | 17/18, 19/20 |
+| Knob 2 clicks: outer ring, inner knob | 21/22, 23/24 |
+| Knob 1 push, knob 2 push | 25, 26 |
+| MASTER WARN, MASTER CAUT | 27, 28 |
+| Gear lever on J4 (Lever Pack, not built yet) | 29, 30, 31 |
+
+To rename the keys on the screen, edit `TOP_LABEL` and `BOTTOM_LABEL` in `firmware/firmware.c`.
+
+**Not in v1 yet:** switching profiles with PROFILE, a settings screen on MENU, and keyboard shortcuts. For now, PROFILE and MENU are normal controller buttons.
 
 ## How to build it
 
@@ -34,7 +48,8 @@ Firmware v1 is still being written, so this is how v1 is planned to work:
 4. Solder the 16 key switches, the 2 knobs and the 2 LEDs on the front.
 5. Put the MCP23017 into its socket and the Pico 2 into its sockets.
 6. Mount the screen behind the window on 4 mm spacers with M3 × 12 screws, and screw on the 4 × 35 mm brass legs.
-7. Flash the firmware: hold BOOTSEL on the Pico 2, plug in USB, and drag the `.uf2` file onto the drive that appears.
+7. Build the firmware: open the `firmware` folder in VS Code with the Raspberry Pi Pico extension and press Compile.
+8. Flash it: hold BOOTSEL on the Pico 2, plug in USB, and drag `firmware/build/firmware.uf2` onto the drive that appears.
 
 ## Why I made it
 
@@ -57,6 +72,7 @@ I fly Microsoft Flight Simulator and various flight sims on my PC, and pressing 
 ## Files
 
 - KiCad project and Gerbers: this repo
+- Firmware (C, Pico SDK): `firmware/`
 - 3D model: `cad/FLYDEK-v1.step`
 - Render: `images/FLYDEK-v1.png`
 - Parts list with links and prices: `BOM.csv` (about $104 for one board)
@@ -68,8 +84,10 @@ I fly Microsoft Flight Simulator and various flight sims on my PC, and pressing 
 - [x] Pico 2 headers soldered and checked for shorts (20–21 Nov)
 - [x] STEP with every 3D model
 - [x] Screen arrives (in customs, 22 Nov)
-- [ ] Firmware v1: USB game controller + key labels on the screen
-- [ ] Remaining parts, then solder and test the full board
+- [x] Firmware v1: USB game controller, WARN/CAUT lights and key labels on the screen (28 Dec)
+- [ ] Test every key and knob on the full board
+- [ ] PROFILE switching, MENU screen and keyboard shortcuts
+- [ ] 3D printed case
 - [ ] Lever Pack (subproject)
 
 ## Where FLYDEK is going (V4, later)
@@ -82,7 +100,14 @@ I fly Microsoft Flight Simulator and various flight sims on my PC, and pressing 
 - Live sim data through MobiFlight
 
 ## AI use
-Claude AI was used for research, 3d rendering, README stems, firmware examples, error fixes, file management, and debugging
+I used Claude (AI) in this project. This is who did what:
+
+- **Me:** the idea, the schematic, the parts layout, routing the board by hand, ordering, soldering, setting up the screen (`lcd_init`), putting the firmware together, flashing and testing it on the real board.
+- **Claude, firmware:** wrote the code for the knobs, the USB controller, the lights, the key debounce and the screen labels.
+- **Claude, board:** checked my design and made a few small edits (24 ground vias, 2 short trace pieces, one net name and the position of the knob footprint).
+- **Claude, other:** research, debugging, file management, help with the 3D render and parts of this README.
+
+The letter shapes in `font16x32.h` were made from the DejaVu Sans Mono Bold font.
 
 ## Not affiliated
 
