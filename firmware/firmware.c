@@ -3,6 +3,8 @@
 #include "hardware/spi.h"
 #include "hardware/i2c.h"
 #include "hardware/sync.h"
+#include "pico/stdio_uart.h"
+#include "tusb.h"
 
 // FLYDEK screen pins (SPI0)
 #define SPI_PORT spi0
@@ -110,6 +112,8 @@ static void i2c_scan(void) {
 #define MCP_GPPUB 0x0D
 #define MCP_GPIOA 0x12
 #define MCP_GPIOB 0x13
+#define MCP_OLATA 0x14
+#define MCP_OLATB 0x15
 
 // Write one register: send {register, value}
 static void mcp_write_reg(uint8_t reg, uint8_t value) {
@@ -138,9 +142,10 @@ static const uint ENC_A[NUM_ENC] = {3, 1, 8, 6};
 static const uint ENC_B[NUM_ENC] = {4, 0, 9, 5};
 static const char *ENC_NAME[NUM_ENC] = {"knob1 outer", "knob1 inner", "knob2 outer", "knob2 inner"};
 
-#define NUM_BTN 4
-static const uint BTN_PIN[NUM_BTN] = {2, 7, 12, 11};
-static const char *BTN_NAME[NUM_BTN] = {"knob1 push", "knob2 push", "WARN", "CAUT"};
+#define NUM_BTN 7
+static const uint BTN_PIN[NUM_BTN] = {2, 7, 12, 11, 13, 14, 15};
+static const char *BTN_NAME[NUM_BTN] = {"knob1 push", "knob2 push", "WARN", "CAUT",
+                                        "GEAR UP", "GEAR OFF", "GEAR DN"};
 
 #define DEBOUNCE_MS 20
 
@@ -237,11 +242,82 @@ static bool btn_take_released(int i) {
 }
 
 
+// ------------------ WARN / CAUT lights ------------------
+#define BTN_WARN 2                  // places in BTN_PIN
+#define BTN_CAUT 3
+
+// Each light is on while its button is held. Writes only when something changes.
+static void lights_task(void) {
+    static bool warn_on, caut_on;
+    bool w = btn_down[BTN_WARN], c = btn_down[BTN_CAUT];
+    if (w != warn_on) { mcp_write_reg(MCP_OLATA, w ? 0x80 : 0x00); warn_on = w; }
+    if (c != caut_on) { mcp_write_reg(MCP_OLATB, c ? 0x80 : 0x00); caut_on = c; }
+}
+
+// ------------------ USB HID gamepad ------------------
+// Button bits (the computer shows bit 0 as "button 1"):
+//   0-15  MCP keys (7 and 15 are the light pins, always off)
+//   16-23 knob clicks: knob1 outer +/- = 16/17, knob1 inner = 18/19,
+//                      knob2 outer +/- = 20/21, knob2 inner = 22/23
+//   24-30 knob1 push, knob2 push, WARN, CAUT, GEAR UP, GEAR OFF, GEAR DN
+#define PULSE_MS 25                 // one click = 25 ms press, then 25 ms release
+#define PULSE_MAX_QUEUE 20
+
+typedef struct {
+    uint8_t pending;                // clicks still to send
+    bool on;                        // button pressed right now
+    uint32_t t;                     // when it last changed (ms)
+} pulse_t;
+
+static pulse_t enc_pulse[NUM_ENC][2];   // [encoder][0 = +, 1 = -]
+
+static void pulse_add(pulse_t *p, int n) {
+    int v = p->pending + n;
+    p->pending = (v > PULSE_MAX_QUEUE) ? PULSE_MAX_QUEUE : v;
+}
+
+static void pulse_update(pulse_t *p, uint32_t now) {
+    if (now - p->t < PULSE_MS) return;
+    if (p->on) {
+        p->on = false;
+        p->t = now;
+    } else if (p->pending > 0) {
+        p->on = true;
+        p->pending--;
+        p->t = now;
+    }
+}
+
+// Pack every input into one 32-bit number
+static uint32_t hid_buttons(uint16_t keys) {
+    uint32_t b = keys;
+    for (int i = 0; i < NUM_ENC; i++) {
+        if (enc_pulse[i][0].on) b |= 1u << (16 + 2 * i);
+        if (enc_pulse[i][1].on) b |= 1u << (17 + 2 * i);
+    }
+    for (int i = 0; i < NUM_BTN; i++) {
+        if (btn_down[i]) b |= 1u << (24 + i);
+    }
+    return b;
+}
+
+// Send a report whenever the buttons change
+static void hid_task(uint16_t keys) {
+    static uint32_t last_buttons;
+    uint32_t buttons = hid_buttons(keys);
+
+    if (buttons == last_buttons || !tud_hid_ready()) return;
+
+    hid_gamepad_report_t report = {0};
+    report.hat = GAMEPAD_HAT_CENTERED;
+    report.buttons = buttons;
+    if (tud_hid_report(0, &report, sizeof report)) last_buttons = buttons;
+}
+
 int main()
 {
-    // USB serial
-    stdio_init_all();
-    sleep_ms(2000);
+    // Debug text goes out on GP28 (115200 baud), because USB is now the gamepad
+    stdio_uart_init_full(uart0, 115200, 28, -1);
 
     // SPI + screen pins (backlight on)
     spi_init(SPI_PORT, 10 * 1000 * 1000);
@@ -266,40 +342,50 @@ int main()
     input_init();
     lcd_fill(0xF800);
 
-    // Read keys every 10ms
-    uint16_t last = 0;
+    // Start USB after the slow screen fill, so the computer never waits for it
+    tusb_init();
+
+    uint16_t last_raw = 0xFFFF;     // previous read, for debounce
+    uint16_t keys = 0;              // bit k = 1 while key k is pressed
+    uint32_t next_poll = 0;
 
     while(true) {
-        uint8_t a = mcp_read_reg(MCP_GPIOA);
-        uint8_t b = mcp_read_reg(MCP_GPIOB);
-        uint16_t pins = ((b << 8) | a) | 0x8080;   // ignore GPA7 and GPB7 (LED pins)
+        tud_task();                 // USB work: must run on every pass
+        uint32_t now = to_ms_since_boot(get_absolute_time());
 
-        if (pins != last) {
-            printf("GPIOA=0x%02X GPIOB=0x%02X pressed:", a, b);
-            int any = 0;
-            for (int k = 0; k < 16; k++) {
-                if (!(pins & (1u << k))) {
-                    printf(" %d", k);
-                    any = 1;
-                }
+        // Every 10 ms, without sleeping
+        if ((int32_t)(now - next_poll) >= 0) {
+            next_poll = now + 10;
+            uint8_t a = mcp_read_reg(MCP_GPIOA);
+            uint8_t b = mcp_read_reg(MCP_GPIOB);
+            uint16_t raw = ((b << 8) | a) | 0x8080;    // ignore the light pins
+
+            // Debounce: only believe a key after two equal reads in a row
+            if (raw == last_raw && (uint16_t)~raw != keys) {
+                keys = ~raw;
+                printf("keys: 0x%04X\n", keys);
             }
-            if (!any) printf(" (none)");
-            printf("\n");
-            last = pins;
+            last_raw = raw;
+
+            lights_task();
         }
 
-        // Encoders: print clicks since last time
+        // Knobs: each click becomes a short button press
         for (int i = 0; i < NUM_ENC; i++) {
             int n = enc_take(i);
             if (n) printf("%s: %+d\n", ENC_NAME[i], n);
+            if (n > 0) pulse_add(&enc_pulse[i][0], n);
+            if (n < 0) pulse_add(&enc_pulse[i][1], -n);
+            pulse_update(&enc_pulse[i][0], now);
+            pulse_update(&enc_pulse[i][1], now);
         }
 
-        // Knob pushes + WARN/CAUT
+        // Knob pushes, WARN/CAUT, gear: debug text only
         for (int i = 0; i < NUM_BTN; i++) {
             if (btn_take_pressed(i))  printf("%s down\n", BTN_NAME[i]);
             if (btn_take_released(i)) printf("%s up\n", BTN_NAME[i]);
         }
 
-        sleep_ms(10);
+        hid_task(keys);
     }
 }
