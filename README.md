@@ -47,7 +47,7 @@ To rename the keys on the screen, edit `TOP_LABEL` and `BOTTOM_LABEL` in `firmwa
 3. Solder the low parts first: resistors, capacitors, the 28-pin socket for the MCP23017, then the two 20-pin sockets for the Pico 2, the screen header (J3) and the Lever Pack plug (J4) on the back.
 4. Solder the 16 key switches, the 2 knobs and the 2 LEDs on the front.
 5. Put the MCP23017 into its socket and the Pico 2 into its sockets.
-6. Mount the screen behind the window on 4 mm spacers with M3 × 12 screws, and screw on the 4 × 35 mm brass legs.
+6. Mount the screen behind the window on 4 mm spacers with M3 × 12 screws, and screw on the 5 × 35 mm brass legs.
 7. Build the firmware: open the `firmware` folder in VS Code with the Raspberry Pi Pico extension and press Compile.
 8. Flash it: hold BOOTSEL on the Pico 2, plug in USB, and drag `firmware/build/firmware.uf2` onto the drive that appears.
 
@@ -67,7 +67,7 @@ I fly Microsoft Flight Simulator and various flight sims on my PC, and pressing 
 | Knobs | 2 × Bourns PEC11D dual concentric encoders with push |
 | Lights | 2 × 3 mm LEDs (red WARN, orange CAUT) |
 | Add-on port | J4 (JST XH 8-pin): gear up/off/down + I2C for the Lever Pack |
-| Mounting | 4 × 35 mm brass M3 legs; screen on 4 mm spacers with M3 × 12 screws |
+| Mounting | 5 × 35 mm brass M3 legs; screen on 4 mm spacers with M3 × 12 screws |
 
 ## Files
 
@@ -105,7 +105,7 @@ I used Claude (AI) in this project. This is who did what:
 - **Me:** the idea, the schematic, the parts layout, routing the board by hand, ordering, soldering, setting up the screen (`lcd_init`), putting the firmware together, flashing and testing it on the real board.
 - **Claude, firmware:** wrote the code for the knobs, the USB controller, the lights, the key debounce and the screen labels.
 - **Claude, board:** checked my design and made a few small edits (24 ground vias, 2 short trace pieces, one net name and the position of the knob footprint).
-- **Claude, other:** research, debugging, file management, explaining how to make the 3D render (the picture itself comes from my own CAD model) and parts of this README.
+- **Claude, other:** research, debugging, file management, adding the screws, nuts and spacers to my 3D model, explaining how to make the 3D render (the picture itself comes from my own CAD model) and parts of this README.
 
 The letter shapes in `font16x32.h` were made from the DejaVu Sans Mono Bold font.
 
