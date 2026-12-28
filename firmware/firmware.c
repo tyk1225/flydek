@@ -1,10 +1,12 @@
 #include <stdio.h>
+#include <string.h>
 #include "pico/stdlib.h"
 #include "hardware/spi.h"
 #include "hardware/i2c.h"
 #include "hardware/sync.h"
 #include "pico/stdio_uart.h"
 #include "tusb.h"
+#include "font16x32.h"
 
 // FLYDEK screen pins (SPI0)
 #define SPI_PORT spi0
@@ -14,6 +16,17 @@
 #define PIN_MOSI 19
 #define PIN_RST 20
 #define PIN_BL 21
+
+// Screen direction. If everything is upside down, change 0x28 to 0xE8.
+#define SCREEN_DIR 0x28
+#define SCREEN_W 480
+#define SCREEN_H 320
+
+// Colors (RGB565)
+#define BLACK 0x0000
+#define WHITE 0xFFFF
+#define GREY  0x4208
+#define CYAN  0x07FF
 
 // FLYDEK I2C
 #define I2C_PORT i2c1
@@ -55,40 +68,91 @@ static void lcd_init(void) {
     lcd_cmd(0x3A);
     lcd_data(0x55);
 
-    // 5. Screen direction
+    // 5. Screen direction: sideways, 480 wide and 320 tall
     lcd_cmd(0x36);
-    lcd_data(0x48);
+    lcd_data(SCREEN_DIR);
 
     // 6. Display on
     lcd_cmd(0x29);
 }
 
-static void lcd_fill(uint16_t color) {
-    uint8_t hi = color >> 8;
-    uint8_t lo = color & 0xFF;
+// Choose the area that the next pixels go into
+static void lcd_window(int x, int y, int w, int h) {
+    int x2 = x + w - 1, y2 = y + h - 1;
+    lcd_cmd(0x2A);                              // columns
+    lcd_data(x >> 8);  lcd_data(x & 0xFF);
+    lcd_data(x2 >> 8); lcd_data(x2 & 0xFF);
+    lcd_cmd(0x2B);                              // rows
+    lcd_data(y >> 8);  lcd_data(y & 0xFF);
+    lcd_data(y2 >> 8); lcd_data(y2 & 0xFF);
+    lcd_cmd(0x2C);                              // pixels come next
+}
 
-    // Column range: 0 to 319
-    lcd_cmd(0x2A);
-    lcd_data(0x00);
-    lcd_data(0x00);
-    lcd_data(0x01);
-    lcd_data(0x3F);
+// Send many bytes at once (much faster than one lcd_data per byte)
+static void lcd_send(const uint8_t *buf, size_t len) {
+    gpio_put(PIN_DC, 1);
+    gpio_put(PIN_CS, 0);
+    spi_write_blocking(SPI_PORT, buf, len);
+    gpio_put(PIN_CS, 1);
+}
 
-    // 1. Row range: 0 to 479
-    lcd_cmd(0x2B);
-    lcd_data(0x00);
-    lcd_data(0x00);
-    lcd_data(0x01);
-    lcd_data(0xDF);
-
-    // 2. Memory write: everything after is pixel data
-    lcd_cmd(0x2C);
-
-    // 3. 320 x 480 = 153,600 pixels
-    for (uint32_t i = 0; i < 153600; i++) {
-        lcd_data(hi);
-        lcd_data(lo);
+static void lcd_rect(int x, int y, int w, int h, uint16_t color) {
+    static uint8_t row[SCREEN_W * 2];
+    for (int i = 0; i < w; i++) {
+        row[2 * i] = color >> 8;
+        row[2 * i + 1] = color & 0xFF;
     }
+    lcd_window(x, y, w, h);
+    for (int i = 0; i < h; i++) lcd_send(row, w * 2);
+}
+
+static void lcd_char(int x, int y, char c, uint16_t color) {
+    static uint8_t px[FONT_W * FONT_H * 2];
+    if (c < FONT_FIRST || c > FONT_LAST) c = ' ';
+    const uint16_t *glyph = font16x32[c - FONT_FIRST];
+    int n = 0;
+    for (int r = 0; r < FONT_H; r++) {
+        for (int b = 15; b >= 0; b--) {
+            uint16_t p = (glyph[r] >> b) & 1 ? color : BLACK;
+            px[n++] = p >> 8;
+            px[n++] = p & 0xFF;
+        }
+    }
+    lcd_window(x, y, FONT_W, FONT_H);
+    lcd_send(px, sizeof px);
+}
+
+static void lcd_text(int x, int y, const char *text, uint16_t color) {
+    for (; *text; text++, x += FONT_W) lcd_char(x, y, *text, color);
+}
+
+// ------------------ Key labels ------------------
+// Left to right. Corner labels: 4 letters at most. The rest: 5. Capitals only.
+static const char *TOP_LABEL[6]    = {"AP", "HDG", "NAV", "APPR", "ALT", "VS"};
+static const char *BOTTOM_LABEL[6] = {"GEAR", "FLP-", "FLP+", "LIGHT", "BRK", "VIEW"};
+
+// Middle of each key, in screen pixels
+static const int KEY_X[6] = {22, 109, 196, 284, 371, 458};
+
+static void draw_label(int key_x, int y, const char *text) {
+    int w = strlen(text) * FONT_W;
+    int x = key_x - w / 2;
+    if (x < 2) x = 2;                                   // stay on the screen
+    if (x + w > SCREEN_W - 2) x = SCREEN_W - 2 - w;
+    lcd_text(x, y, text, WHITE);
+}
+
+static void draw_screen(void) {
+    lcd_rect(0, 0, SCREEN_W, SCREEN_H, BLACK);
+    for (int i = 0; i < 6; i++) {
+        lcd_rect(KEY_X[i] - 10, 0, 20, 5, CYAN);                // mark next to the key
+        lcd_rect(KEY_X[i] - 10, SCREEN_H - 5, 20, 5, CYAN);
+        draw_label(KEY_X[i], 12, TOP_LABEL[i]);
+        draw_label(KEY_X[i], SCREEN_H - 12 - FONT_H, BOTTOM_LABEL[i]);
+    }
+    lcd_rect(0, 54, SCREEN_W, 2, GREY);
+    lcd_rect(0, SCREEN_H - 56, SCREEN_W, 2, GREY);
+    lcd_text((SCREEN_W - 6 * FONT_W) / 2, (SCREEN_H - FONT_H) / 2, "FLYDEK", CYAN);
 }
 
 static void i2c_scan(void) {
@@ -335,14 +399,14 @@ int main()
     gpio_pull_up(I2C_SDA);
     gpio_pull_up(I2C_SCL);
 
-    // Screen setup, scan, key chip setup, red screen
+    // Screen setup, scan, key chip setup, labels
     lcd_init();
     i2c_scan();
     mcp_init();
     input_init();
-    lcd_fill(0xF800);
+    draw_screen();
 
-    // Start USB after the slow screen fill, so the computer never waits for it
+    // Start USB after drawing the screen, so the computer never waits for it
     tusb_init();
 
     uint16_t last_raw = 0xFFFF;     // previous read, for debounce
